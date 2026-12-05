@@ -1618,7 +1618,7 @@ function renderAlumniTable(alumni) {
       <td><code style="font-size:0.85rem;background:var(--blue-50);color:var(--primary);padding:3px 8px;border-radius:4px;font-weight:800">${s.student_id || '—'}</code></td>
       <td>${LocalDB.getProgramBadges(s.program || s.programs)}</td>
       <td><strong>${s.phone || '—'}</strong></td>
-      <td><code style="font-size:0.78rem;background:var(--gray-100);padding:2px 6px;border-radius:4px;font-weight:700">${s.pin || s.security_pin || '1234'}</code></td>
+      <td><code style="font-size:0.78rem;background:var(--gray-100);padding:2px 6px;border-radius:4px;font-weight:700">${s.pin || s.security_pin || '—'}</code></td>
       <td>${statusBadge('graduated')}</td>
       <td>
         <div class="row-actions">
