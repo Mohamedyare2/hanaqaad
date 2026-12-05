@@ -79,12 +79,45 @@ const ALUMNI = [
 ];
 
 /* ============================================================
-   UTILITY: Get initials for avatar
+   UTILITY: Program labels, HTML escape & initials
 ============================================================ */
+const SHARED_PROGRAM_LABELS = {
+  cld:        'Computer Literacy Diploma',
+  ed:         'English Department',
+  tc:         'Training Course',
+  arabic:     'Arabic Language',
+  maths:      'Mathematics',
+  f4a001:     'Form 4 A',
+  ict_diplom: 'ICT Diploma',
+  soam:       'Soamaali',
+};
+
+function getSharedProgramTitle(key) {
+  if (!key) return '';
+  const cleanKey = String(key).trim().toLowerCase();
+  if (SHARED_PROGRAM_LABELS[cleanKey]) return SHARED_PROGRAM_LABELS[cleanKey];
+  try {
+    const progs = JSON.parse(localStorage.getItem('hanaqaad_programs') || '[]');
+    const match = progs.find(p => p.key && p.key.toLowerCase() === cleanKey);
+    if (match && match.label) return match.label;
+  } catch (_) {}
+  return String(key).trim();
+}
+
+function escapeHtmlSafe(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function getInitials(name) {
-  const parts = name.trim().split(/\s+/);
+  const parts = String(name || 'HC').trim().split(/\s+/).filter(Boolean);
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0] || 'HC').slice(0, 2).toUpperCase();
 }
 
 /* ============================================================
@@ -223,9 +256,8 @@ function initCounterAnimation() {
   const animateCounter = (el) => {
     // Check if target should be custom calculated
     let target = parseInt(el.dataset.target, 10);
-    // If it's the 50 placeholder from previous static HTML, update it to the true length (51).
     if (el.closest('.stat-item')?.querySelector('.stat-label')?.textContent.includes('Alumni')) {
-      target = ALUMNI.length;
+      target = window._totalAlumniCount || target || ALUMNI.length;
     }
 
     const duration = 1800;
@@ -297,6 +329,8 @@ function initAlumniDirectory() {
   const searchInput = document.getElementById('alumniSearch');
   const filterPills = document.querySelectorAll('.filter-pill');
   const countLabel = document.getElementById('alumniCount');
+  const sectionDesc = document.getElementById('alumniSectionDesc');
+  const heroCounter = document.getElementById('heroAlumniCount');
   const noResults = document.getElementById('noResults');
 
   if (!grid) return;
@@ -313,23 +347,35 @@ function initAlumniDirectory() {
     card.dataset.courseFull = alumni.course.toLowerCase();
     card.dataset.serial = alumni.serial.toLowerCase();
     card.innerHTML = `
-      <div class="alumni-avatar" aria-hidden="true">${initials}</div>
-      <span class="alumni-name">${alumni.name}</span>
-      <span class="alumni-serial">Cert No: <strong style="color:var(--text-dark)">${alumni.serial}</strong></span>
-      <span class="alumni-course">${alumni.course}</span>
+      <div class="alumni-avatar" aria-hidden="true">${escapeHtmlSafe(initials)}</div>
+      <span class="alumni-name">${escapeHtmlSafe(alumni.name)}</span>
+      <span class="alumni-serial">Cert No: <strong style="color:var(--text-dark)">${escapeHtmlSafe(alumni.serial)}</strong></span>
+      <span class="alumni-course">${escapeHtmlSafe(alumni.course)}</span>
     `;
     return card;
   }
 
-  // Initial render
-  ALUMNI.forEach(a => grid.appendChild(buildCard(a)));
+  function renderList(list) {
+    grid.innerHTML = '';
+    list.forEach(a => grid.appendChild(buildCard(a)));
+    window._totalAlumniCount = list.length;
+    if (sectionDesc) {
+      sectionDesc.textContent = `Celebrating ${list.length} graduates who are now making an impact across Somaliland and beyond. Search by name or course to find a fellow alumnus.`;
+    }
+    if (heroCounter) {
+      heroCounter.dataset.target = String(list.length);
+      heroCounter.textContent = String(list.length);
+    }
+    applyFilters();
+  }
 
   function applyFilters() {
     const query = searchQuery.trim().toLowerCase();
     let visible = 0;
 
     grid.querySelectorAll('.alumni-card').forEach(card => {
-      const matchFilter = activeFilter === 'all' || card.dataset.course === activeFilter;
+      const courseKeys = (card.dataset.course || '').split(',').map(k => k.trim()).filter(Boolean);
+      const matchFilter = activeFilter === 'all' || courseKeys.includes(activeFilter);
       const matchSearch = !query ||
         card.dataset.name.includes(query) ||
         card.dataset.courseFull.includes(query) ||
@@ -344,6 +390,42 @@ function initAlumniDirectory() {
 
     noResults.classList.toggle('hidden', visible > 0);
     grid.style.display = visible > 0 ? '' : 'none';
+  }
+
+  // Initial render from static cohort
+  renderList(ALUMNI);
+
+  // Load graduated students from Supabase and append to Alumni Directory
+  if (window.supabase && window.ENV_SUPABASE_URL && window.ENV_SUPABASE_ANON_KEY) {
+    try {
+      const sb = window.supabase.createClient(window.ENV_SUPABASE_URL, window.ENV_SUPABASE_ANON_KEY);
+      sb.from('students')
+        .select('student_id, first_name, last_name, program')
+        .eq('status', 'graduated')
+        .order('created_at', { ascending: true })
+        .then(({ data, error }) => {
+          if (error || !Array.isArray(data) || data.length === 0) return;
+          const existingSerials = new Set(ALUMNI.map(a => a.serial.toUpperCase()));
+          const dbAlumni = data
+            .filter(s => s.student_id && !existingSerials.has(String(s.student_id).toUpperCase()))
+            .map((s, idx) => {
+              const keys = String(s.program || '').split(',').map(k => k.trim().toLowerCase()).filter(Boolean);
+              const courseTitle = keys.map(k => getSharedProgramTitle(k)).filter(Boolean).join(' & ') || 'General Program';
+              return {
+                id: ALUMNI.length + idx + 1,
+                name: `${s.first_name || ''} ${s.last_name || ''}`.trim() || 'Graduate',
+                course: courseTitle,
+                courseKey: keys.join(','),
+                serial: s.student_id,
+              };
+            });
+          if (dbAlumni.length > 0) {
+            renderList([...ALUMNI, ...dbAlumni]);
+          }
+        });
+    } catch (err) {
+      console.warn('Alumni Supabase sync notice:', err);
+    }
   }
 
   // Search input
@@ -477,26 +559,8 @@ function initStudentPortal() {
 
   if (!form || !idInput || !pinInput || !noticeBox || !resultArea) return;
 
-  // Program name lookup
-  const PROGRAM_LABELS = {
-    cld: 'Computer Literacy Diploma (CLD)',
-    ed: 'English Department (ED)',
-    tc: 'Training Course (TC)',
-    arabic: 'Arabic Language (Arabic)',
-    maths: 'Mathematics (Maths)',
-  };
-
-  function getProgramTitle(key) {
-    if (!key) return '';
-    const cleanKey = String(key).trim().toLowerCase();
-    if (PROGRAM_LABELS[cleanKey]) return PROGRAM_LABELS[cleanKey];
-    try {
-      const progs = JSON.parse(localStorage.getItem('hanaqaad_programs') || '[]');
-      const match = progs.find(p => p.key && p.key.toLowerCase() === cleanKey);
-      if (match && match.label) return match.label;
-    } catch (_) {}
-    return String(key).trim();
-  }
+  const getProgramTitle = getSharedProgramTitle;
+  const escapeHtml = escapeHtmlSafe;
 
   // Normalizes any ID input format (e.g. "523", "hc-523", "HC523", "hc 523", "#523" -> "HC-523")
   function normalizeStudentId(rawInput) {
@@ -511,16 +575,6 @@ function initStudentPortal() {
       return `HC-${match[1]}`;
     }
     return str;
-  }
-
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
   }
 
   function showNotice(msg, type = 'info') {

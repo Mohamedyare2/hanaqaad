@@ -127,7 +127,7 @@
           </div>
           <div class="stat-divider" aria-hidden="true"></div>
           <div class="stat-item">
-            <span class="stat-number" data-target="60">0</span><span class="stat-suffix">+</span>
+            <span class="stat-number" id="heroAlumniCount" data-target="180">0</span><span class="stat-suffix">+</span>
             <span class="stat-label">Certified Alumni</span>
           </div>
           <div class="stat-divider" aria-hidden="true"></div>
@@ -438,8 +438,8 @@
         <div class="section-header">
           <span class="section-tag">Our Graduates</span>
           <h2 class="section-title">Alumni Directory</h2>
-          <p class="section-desc">
-            Celebrating 60 graduates who are now making an impact across Somaliland and beyond. Search by name or
+          <p class="section-desc" id="alumniSectionDesc">
+            Celebrating 180 graduates who are now making an impact across Somaliland and beyond. Search by name or
             course to find a fellow alumnus.
           </p>
         </div>
@@ -460,11 +460,16 @@
             <button class="filter-pill" data-filter="cld">Computer Literacy Diploma</button>
             <button class="filter-pill" data-filter="tc">Training Course</button>
             <button class="filter-pill" data-filter="ed">English Department</button>
+            <button class="filter-pill" data-filter="arabic">Arabic Language</button>
+            <button class="filter-pill" data-filter="maths">Mathematics</button>
+            <button class="filter-pill" data-filter="ict_diplom">ICT Diploma</button>
+            <button class="filter-pill" data-filter="f4a001">Form 4 A</button>
+            <button class="filter-pill" data-filter="soam">Soamaali</button>
           </div>
         </div>
 
         <!-- Alumni Count -->
-        <p class="alumni-count" id="alumniCount" aria-live="polite">Showing <strong>60</strong> graduates</p>
+        <p class="alumni-count" id="alumniCount" aria-live="polite">Showing <strong>180</strong> graduates</p>
 
         <!-- Alumni Grid -->
         <div class="alumni-grid" id="alumniGrid" aria-label="Alumni directory">
@@ -749,7 +754,7 @@
   <script src="env.js?v=2.1.0"></script>
 
   <!-- Main Script -->
-  <script src="app.js?v=3.4.0"></script>
+  <script src="app.js?v=3.5.0"></script>
 </body>
 
 </html>

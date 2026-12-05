@@ -119,6 +119,15 @@
           <span class="nav-badge" id="sidebarStudentCount">0</span>
         </button>
 
+        <button class="nav-item" data-view="alumni">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+            <path d="M6 12v5c3 3 9 3 12 0v-5" />
+          </svg>
+          Alumni
+          <span class="nav-badge" id="sidebarAlumniCount" style="background:rgba(59,130,246,0.22);color:#93c5fd">0</span>
+        </button>
+
         <span class="nav-section-label">Academic</span>
 
         <button class="nav-item" data-view="attendance">
@@ -526,10 +535,10 @@
                 <option value="">All Programs</option>
               </select>
               <select class="filter-select" id="studentStatusFilter" aria-label="Filter by status">
-                <option value="">All Statuses</option>
+                <option value="">Active Students</option>
                 <option value="active">Active</option>
-                <option value="graduated">Graduated</option>
                 <option value="suspended">Suspended</option>
+                <option value="graduated">Graduated (Alumni)</option>
               </select>
             </div>
 
@@ -548,6 +557,55 @@
                   </tr>
                 </thead>
                 <tbody id="studentsTbody">
+                  <!-- Populated by JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══════════════════════════════════
+             VIEW: ALUMNI
+        ════════════════════════════════════ -->
+        <div class="view" id="view-alumni">
+          <div class="page-header">
+            <div class="page-header-left">
+              <span class="section-tag">Graduated Cohort</span>
+              <h1>Alumni Directory</h1>
+              <p>Graduated students moved to Alumni (excluded from active monthly tuition fees)</p>
+            </div>
+            <span class="badge badge-blue" id="alumniTotalBadge" style="font-size:0.85rem;padding:0.45rem 0.9rem;font-weight:700">0 Alumni</span>
+          </div>
+
+          <div class="card">
+            <div class="controls-bar">
+              <div class="search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input type="search" id="alumniSearch" placeholder="Search alumni by name, ID (e.g. HC-565), or phone…"
+                  aria-label="Search alumni" />
+              </div>
+              <select class="filter-select" id="alumniProgramFilter" aria-label="Filter alumni by program">
+                <option value="">All Programs</option>
+              </select>
+            </div>
+
+            <div class="table-container">
+              <table aria-label="Alumni directory">
+                <thead>
+                  <tr>
+                    <th>Alumni / Ardayga</th>
+                    <th>Student ID</th>
+                    <th>Program</th>
+                    <th>Phone</th>
+                    <th>Portal PIN</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="alumniTbody">
                   <!-- Populated by JS -->
                 </tbody>
               </table>
@@ -1353,9 +1411,9 @@
   <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Supabase Env Config -->
-  <script src="../env.js?v=3.5.0"></script>
+  <script src="../env.js?v=3.6.0"></script>
   <!-- Dashboard Script (Supabase Edition) -->
-  <script src="dashboard.js?v=3.5.0"></script>
+  <script src="dashboard.js?v=3.6.0"></script>
 </body>
 
 </html>

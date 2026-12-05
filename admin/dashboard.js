@@ -225,6 +225,7 @@ const SupabaseDB = {
       // Refresh whatever view is currently active
       if (typeof loadOverview      === 'function' && currentView === 'overview')     loadOverview();
       if (typeof loadStudents      === 'function' && currentView === 'students')     loadStudents();
+      if (typeof loadAlumni        === 'function' && currentView === 'alumni')       loadAlumni();
       if (typeof loadRegistrations === 'function' && currentView === 'registration') loadRegistrations();
       if (typeof loadFees          === 'function' && currentView === 'fees')         loadFees();
       if (typeof loadExams         === 'function' && currentView === 'exams')        loadExams();
@@ -233,12 +234,14 @@ const SupabaseDB = {
       // ALWAYS refresh overview stat counters so sidebar & hero numbers are correct
       // even if user is on a different view
       if (typeof loadOverview === 'function') {
-        // Update just the stat counters without switching views
-        const _students = this.getStudents();
+        const _activeStudents = this.getActiveStudents();
+        const _alumniStudents = this.getAlumniStudents();
         const _sc = document.getElementById('statTotalStudents');
         const _ss = document.getElementById('sidebarStudentCount');
-        if (_sc) _sc.textContent = _students.length;
-        if (_ss) _ss.textContent = _students.length;
+        const _sa = document.getElementById('sidebarAlumniCount');
+        if (_sc) _sc.textContent = _activeStudents.length;
+        if (_ss) _ss.textContent = _activeStudents.length;
+        if (_sa) _sa.textContent = _alumniStudents.length;
       }
 
     } catch (err) {
@@ -369,6 +372,12 @@ const SupabaseDB = {
     } catch {
       return [];
     }
+  },
+  getActiveStudents() {
+    return this.getStudents().filter(s => (s.status || 'active') !== 'graduated');
+  },
+  getAlumniStudents() {
+    return this.getStudents().filter(s => (s.status || 'active') === 'graduated');
   },
   async saveStudent(student) {
     const list = this.getStudents();
@@ -901,6 +910,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initBackupControls();
   initLogout();
   initStudentEvents();
+  initAlumniEvents();
   initAttendanceEvents();
   initRegistrationEvents();
   initExamEvents();
@@ -963,7 +973,7 @@ function fillProgramSelect(sel, withAll = false, selectedKey = '') {
 }
 
 function populateAllProgramDropdowns() {
-  const filterSelects = ['studentProgramFilter', 'attProgram', 'regProgramFilter', 'feeProgramFilter', 'examProgramFilter'];
+  const filterSelects = ['studentProgramFilter', 'alumniProgramFilter', 'attProgram', 'regProgramFilter', 'feeProgramFilter', 'examProgramFilter'];
   const modalSelects  = ['rProgram'];
 
   filterSelects.forEach(id => {
@@ -1043,6 +1053,7 @@ function switchView(viewName) {
   const labels = {
     overview:     'Overview',
     students:     'Students Directory',
+    alumni:       'Alumni Directory',
     attendance:   'Class Attendance',
     registration: 'Student Registration',
     exams:        'Examination Results',
@@ -1059,6 +1070,7 @@ function switchView(viewName) {
   // Load view data
   if (viewName === 'overview')     loadOverview();
   if (viewName === 'students')     loadStudents();
+  if (viewName === 'alumni')       loadAlumni();
   if (viewName === 'attendance')   loadAttendance();
   if (viewName === 'registration') loadRegistrations();
   if (viewName === 'exams')        loadExams();
@@ -1240,14 +1252,17 @@ function emptyRow(colspan, title = 'No records found', message = 'Try adjusting 
    12. MODULE: OVERVIEW
 ==================================================================== */
 function loadOverview() {
-  const students   = LocalDB.getStudents();
-  const fees       = LocalDB.getFees();
-  const regs       = LocalDB.getRegistrations();
-  const exams      = LocalDB.getExams();
-  const activities = LocalDB.getActivity();
+  const students       = LocalDB.getActiveStudents();
+  const alumniStudents = LocalDB.getAlumniStudents();
+  const fees           = LocalDB.getFees();
+  const regs           = LocalDB.getRegistrations();
+  const exams          = LocalDB.getExams();
+  const activities     = LocalDB.getActivity();
 
   // Sidebar counters
   document.getElementById('sidebarStudentCount').textContent = students.length;
+  const sidebarAlumni = document.getElementById('sidebarAlumniCount');
+  if (sidebarAlumni) sidebarAlumni.textContent = alumniStudents.length;
   const pendingRegCount = regs.filter(r => r.status === 'pending').length;
   const sidebarReg = document.getElementById('sidebarRegCount');
   if (sidebarReg) sidebarReg.textContent = pendingRegCount;
@@ -1270,17 +1285,10 @@ function loadOverview() {
     ? `${attRate}% attendance rate today`
     : 'No roll recorded today';
 
-  // Fee Stats (admin only UI)
-  // Expected tuition = per-student fee_amount (covers students with no fee record yet)
-  const totalFees = students.reduce((sum, s) => {
-    if (s.is_free) return sum;
-    const feeRec = fees.find(f => f.student_id === s.id || f.student_id === s.student_id);
-    const studentFee = (s.fee_amount !== undefined && s.fee_amount !== null && s.fee_amount !== '')
-      ? Number(s.fee_amount)
-      : (feeRec?.total_fee !== undefined ? Number(feeRec.total_fee) : 0);
-    return sum + (Number(studentFee) || 0);
-  }, 0);
-  const paidFees    = fees.reduce((sum, f) => sum + (Number(f.amount_paid) || 0), 0);
+  // Fee Stats (admin only UI) — active students only (excludes graduated Alumni)
+  const overviewFeeItems = students.map(s => getStudentFeeItem(s, fees));
+  const totalFees = overviewFeeItems.reduce((sum, item) => sum + (item.is_free ? 0 : item.total_fee), 0);
+  const paidFees  = overviewFeeItems.reduce((sum, item) => sum + item.amount_paid, 0);
   const fcEl = document.getElementById('statFeesCollected');
   const fsEl = document.getElementById('statFeesSub');
   if (fcEl) fcEl.textContent = formatCurrency(paidFees);
@@ -1333,16 +1341,8 @@ function loadOverview() {
   const overviewFeeOutstandingEl = document.getElementById('overviewFeeOutstanding');
   const overviewFeesTbody = document.getElementById('overviewFeesTbody');
 
-  // Derive expected tuition from each student's own fee_amount (covers students with no fee record yet)
-  const totalTuitionSum = students.reduce((sum, s) => {
-    if (s.is_free) return sum;
-    const feeRec = fees.find(f => f.student_id === s.id || f.student_id === s.student_id);
-    const studentFee = (s.fee_amount !== undefined && s.fee_amount !== null && s.fee_amount !== '')
-      ? Number(s.fee_amount)
-      : (feeRec?.total_fee !== undefined ? Number(feeRec.total_fee) : 0);
-    return sum + (Number(studentFee) || 0);
-  }, 0);
-  const totalPaidSum    = fees.reduce((sum, f) => sum + (Number(f.amount_paid) || 0), 0);
+  const totalTuitionSum = totalFees;
+  const totalPaidSum    = paidFees;
   const totalBalance    = Math.max(0, totalTuitionSum - totalPaidSum);
 
   if (overviewFeeTotalEl) overviewFeeTotalEl.textContent = formatCurrency(totalTuitionSum);
@@ -1456,10 +1456,12 @@ function initStudentEvents() {
 }
 
 function loadStudents() {
-  allStudents = LocalDB.getStudents();
+  allStudents = LocalDB.getActiveStudents();
   allFees     = LocalDB.getFees();          // Always refresh fees so fee status is up-to-date
   document.getElementById('sidebarStudentCount').textContent = allStudents.length;
-  renderStudentsTable(allStudents);
+  const sidebarAlumni = document.getElementById('sidebarAlumniCount');
+  if (sidebarAlumni) sidebarAlumni.textContent = LocalDB.getAlumniStudents().length;
+  filterStudentsTable();
 }
 
 function renderStudentsTable(students) {
@@ -1544,7 +1546,9 @@ function filterStudentsTable() {
   const prog   = document.getElementById('studentProgramFilter').value;
   const status = document.getElementById('studentStatusFilter').value;
 
-  const filtered = allStudents.filter(s => {
+  const sourceList = status === 'graduated' ? LocalDB.getAlumniStudents() : LocalDB.getActiveStudents();
+
+  const filtered = sourceList.filter(s => {
     const textMatch   = !q || `${s.first_name} ${s.last_name} ${s.student_id || ''} ${s.phone || ''}`.toLowerCase().includes(q);
     const sProgs      = Array.isArray(s.programs) ? s.programs : (s.program ? s.program.split(',').map(p=>p.trim()) : []);
     const progMatch   = !prog || sProgs.includes(prog);
@@ -1553,6 +1557,104 @@ function filterStudentsTable() {
   });
 
   renderStudentsTable(filtered);
+}
+
+/* ====================================================================
+   13.5 MODULE: ALUMNI DIRECTORY (Graduated Students)
+==================================================================== */
+function initAlumniEvents() {
+  const searchEl = document.getElementById('alumniSearch');
+  const progEl   = document.getElementById('alumniProgramFilter');
+  if (searchEl) searchEl.addEventListener('input', filterAlumniTable);
+  if (progEl)   progEl.addEventListener('change', filterAlumniTable);
+}
+
+function loadAlumni() {
+  const alumni = LocalDB.getAlumniStudents();
+  const badge  = document.getElementById('alumniTotalBadge');
+  const sb     = document.getElementById('sidebarAlumniCount');
+  if (badge) badge.textContent = `${alumni.length} Alumni`;
+  if (sb)    sb.textContent    = alumni.length;
+  filterAlumniTable();
+}
+
+function filterAlumniTable() {
+  const q    = (document.getElementById('alumniSearch')?.value || '').toLowerCase().trim();
+  const prog = document.getElementById('alumniProgramFilter')?.value || '';
+
+  const alumni = LocalDB.getAlumniStudents();
+  const filtered = alumni.filter(s => {
+    const textMatch = !q || `${s.first_name} ${s.last_name} ${s.student_id || ''} ${s.phone || ''}`.toLowerCase().includes(q);
+    const sProgs    = Array.isArray(s.programs) ? s.programs : (s.program ? s.program.split(',').map(p => p.trim()) : []);
+    const progMatch = !prog || sProgs.includes(prog);
+    return textMatch && progMatch;
+  });
+
+  const badge = document.getElementById('alumniTotalBadge');
+  if (badge) badge.textContent = `${filtered.length} Alumni`;
+  renderAlumniTable(filtered);
+}
+
+function renderAlumniTable(alumni) {
+  const tbody = document.getElementById('alumniTbody');
+  if (!tbody) return;
+
+  if (alumni.length === 0) {
+    tbody.innerHTML = emptyRow(7, 'No alumni found', 'Graduated students moved to Alumni will appear here.');
+    return;
+  }
+
+  tbody.innerHTML = alumni.map((s, i) => `
+    <tr>
+      <td>
+        <div class="cell-name">
+          <div class="mini-avatar ${avatarColor(i)}">${getInitials(s.first_name, s.last_name)}</div>
+          <div class="cell-name-text">
+            <strong>${s.first_name} ${s.last_name}</strong>
+            <span>${s.address || 'Berbera'}</span>
+          </div>
+        </div>
+      </td>
+      <td><code style="font-size:0.85rem;background:var(--blue-50);color:var(--primary);padding:3px 8px;border-radius:4px;font-weight:800">${s.student_id || '—'}</code></td>
+      <td>${LocalDB.getProgramBadges(s.program || s.programs)}</td>
+      <td><strong>${s.phone || '—'}</strong></td>
+      <td><code style="font-size:0.78rem;background:var(--gray-100);padding:2px 6px;border-radius:4px;font-weight:700">${s.pin || s.security_pin || '1234'}</code></td>
+      <td>${statusBadge('graduated')}</td>
+      <td>
+        <div class="row-actions">
+          <button onclick="moveStudentAlumniStatus('${s.id}', 'active')" title="Restore to Active Students" style="color:var(--primary);font-size:0.75rem;font-weight:700;padding:0.2rem 0.5rem;width:auto">
+            ↩ Active
+          </button>
+          <button onclick="editRegistrationByStudentId('${s.id}')" title="Edit Alumni Record">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
+              <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
+            </svg>
+          </button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function moveStudentAlumniStatus(studentId, targetStatus = 'graduated') {
+  const student = LocalDB.getStudents().find(s => s.id === studentId || s.student_id === studentId);
+  if (!student) return;
+  await LocalDB.saveStudent({
+    ...student,
+    status: targetStatus,
+    fee_amount: targetStatus === 'graduated' ? 0 : (student.fee_amount || 0),
+  });
+  showToast(
+    targetStatus === 'graduated'
+      ? `${student.first_name} ${student.last_name} waxaa loo raray qaybta Alumni.`
+      : `${student.first_name} ${student.last_name} waxaa dib loogu celiyay Active Students.`,
+    'success'
+  );
+  loadOverview();
+  loadStudents();
+  loadAlumni();
+  if (typeof loadFees === 'function') loadFees();
 }
 
 /* ====================================================================
@@ -1953,6 +2055,9 @@ async function saveRegistration() {
   }
 
   // 1. Save Student record
+  const existingStudent = editingRegistrationId
+    ? LocalDB.getStudents().find(s => s.id === editingRegistrationId || s.student_id === assignedStudentId)
+    : null;
   const studentPayload = {
     id:         studentRecordId,
     student_id: assignedStudentId,
@@ -1963,7 +2068,7 @@ async function saveRegistration() {
     programs:   selectedPrograms,
     pin,
     address:    address || 'Berbera, Somaliland',
-    status:     'active',
+    status:     existingStudent?.status || 'active',
     is_free:    isFree,
     fee_amount: feeAmount,
   };
@@ -2128,10 +2233,10 @@ function openExamModal(exam = null) {
   editingExamId = exam?.id || null;
   document.getElementById('examModalTitle').textContent = exam ? 'Edit Exam Result' : 'Record Exam Result';
 
-  // Populate student select
+  // Populate student select (active students)
   const studentSel = document.getElementById('exStudent');
   studentSel.innerHTML = '<option value="" disabled selected>Select student…</option>';
-  LocalDB.getStudents().forEach(s => {
+  LocalDB.getActiveStudents().forEach(s => {
     const opt = document.createElement('option');
     opt.value = s.id;
     opt.textContent = `${s.first_name} ${s.last_name} (${s.student_id} · ${LocalDB.getProgramLabel(s.program)})`;
@@ -2281,7 +2386,7 @@ function initFeeEvents() {
 }
 
 function loadFees() {
-  allStudents = LocalDB.getStudents();
+  allStudents = LocalDB.getActiveStudents();
   allFees     = LocalDB.getFees();
 
   const allFeeItems = allStudents.map(s => getStudentFeeItem(s, allFees));
@@ -2378,6 +2483,7 @@ function renderFeesTable(items) {
 }
 
 function filterFeesTable() {
+  allStudents = LocalDB.getActiveStudents();
   const q      = (document.getElementById('feeSearch')?.value || '').toLowerCase().trim();
   const prog   = document.getElementById('feeProgramFilter')?.value || '';
   const status = document.getElementById('feeStatusFilter')?.value || '';
@@ -2401,7 +2507,7 @@ function filterFeesTable() {
 }
 
 function openPaymentModal(feeOrStudentId = null, preselectedStudentId = null) {
-  allStudents = LocalDB.getStudents();
+  allStudents = LocalDB.getActiveStudents();
   allFees     = LocalDB.getFees();
 
   let targetStudent = null;
@@ -2956,5 +3062,6 @@ window.openProgramModal       = openProgramModal;
 window.deleteProgram          = deleteProgram;
 window.setStudentAttendance    = setStudentAttendance;
 window.promptDeleteRecord     = promptDeleteRecord;
+window.moveStudentAlumniStatus = moveStudentAlumniStatus;
 window.openInlineAddCourseModal = openInlineAddCourseModal;
 window.saveQuickAddCourse       = saveQuickAddCourse;
