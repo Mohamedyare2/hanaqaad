@@ -1,0 +1,50 @@
+# robots.txt for Hanaqaad College (https://hanaqaad.vercel.app/)
+# Parent Organization: Hanaqaad Education (HANAAQAAD)
+# Sister Division: Hanaqaad Institute (https://hanaqaad.live/)
+
+User-agent: Googlebot
+Allow: /
+Disallow: /admin/
+Disallow: /thank-you
+Disallow: /thank-you.html
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin/
+Disallow: /thank-you
+Disallow: /thank-you.html
+
+# OpenAI Search discovery crawler (ChatGPT Search)
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin/
+Disallow: /thank-you
+Disallow: /thank-you.html
+
+# OpenAI user-requested fetch
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin/
+Disallow: /thank-you
+Disallow: /thank-you.html
+
+# Anthropic search/assistant crawlers
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin/
+Disallow: /thank-you
+Disallow: /thank-you.html
+
+User-agent: Claude-Web
+Allow: /
+Disallow: /admin/
+Disallow: /thank-you
+Disallow: /thank-you.html
+
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /thank-you
+Disallow: /thank-you.html
+
+Sitemap: https://hanaqaad.vercel.app/sitemap.xml

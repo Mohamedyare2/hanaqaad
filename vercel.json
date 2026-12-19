@@ -2,6 +2,11 @@
   "version": 2,
   "routes": [
     {
+      "src": "/about",
+      "dest": "/about.html",
+      "status": 200
+    },
+    {
       "src": "/thank-you",
       "dest": "/thank-you.html",
       "status": 200
